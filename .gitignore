@@ -11,10 +11,9 @@ build/
 .venv/
 venv/
 env/
+.env
 
 # 排除內容但保留目錄結構 (使用 .gitkeep)
-models/*
-!models/.gitkeep
 audio/*
 !audio/.gitkeep
 output/*
@@ -23,7 +22,8 @@ final_output/*
 !final_output/.gitkeep
 
 # 完全排除
-版本/
+xx/
+ai-chat/
 
 # 系統與工具
 .DS_Store

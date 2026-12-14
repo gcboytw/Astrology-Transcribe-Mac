@@ -20,6 +20,7 @@ except ImportError:
 
 FINAL_OUTPUT_DIR = "./final_output"
 MODEL_NAME = "gemma3:12b-it-q4_K_M"
+# MODEL_NAME = "gemma4:12b"
 
 def generate_summary(md_file_path):
     """
@@ -160,7 +161,14 @@ def generate_summary(md_file_path):
     base_name = Path(md_file_path).stem
     now_str = datetime.now().strftime('%Y-%m-%dT%H:%M')
     
-    main_header = f"---\ncreated: {now_str}\ntags: \n---\n\n"
+    main_header = f"""---
+created: {now_str}
+updated: {now_str}
+in:
+  - "[[astro-class]]"
+---
+
+"""
     main_header += f"# 📝 占星課程重點精華：{base_name}\n\n"
     main_header += f"> **整理時間**：{now_str}\n"
     main_header += f"> **筆記來源**：`{os.path.basename(md_file_path)}`\n\n"

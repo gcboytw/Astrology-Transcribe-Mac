@@ -7,7 +7,7 @@ from tqdm import tqdm
 import mlx_whisper
 
 # 根據規格書定義的路徑
-MODEL_DIR = "./models/mlx-whisper-large-v3"
+MODEL_DIR = "/Users/mac4/Documents/google-code/MLX_models/mlx-whisper-large-v3"
 AUDIO_DIR = "./audio"
 OUTPUT_DIR = "./output"
 
