@@ -1,97 +1,148 @@
-# Astrology-Transcribe-Mac (占星學語音轉錄與 AI 校正工具)
+# Astrology-Transcribe-Mac (語音轉錄、AI 校正與重點整理工具)
 
-這是一個專為 Mac (Apple Silicon，如 M1/M2/M3) 設計的本地端語音轉錄與校正工具。
-系統結合了 `mlx-whisper` 的極速語音辨識，以及透過本地 `Ollama` 運行的本地大型語言模型 (如 Qwen 2.5)，將語音檔案轉為高準確度的逐字稿與字幕檔，特別針對占星學的專有名詞進行了優化與防幻覺處理。
+專為 **Apple Silicon Mac (M1/M2/M3/M4)** 設計的本地端語音轉錄與整理管線。結合 `mlx-whisper` 的 GPU 加速語音辨識，與本地 `Ollama` 大型語言模型進行字幕校正及結構化筆記產出，無需將音檔上傳雲端即可完成整套作業。
 
-## 系統需求
+---
 
-- **硬體**：配備 Apple Silicon 晶片的 Mac (M1/M2/M3)
-- **作業系統**：macOS
-- **Python 版本**：Python 3.9 或以上
-- **本地 LLM 引擎**：已安裝並執行中的 [Ollama](https://ollama.com/)，且需事先下載指定的模型：
-  
-  ```bash
-  ollama pull gemma3:12b
-  ```
+## 系統運行流程
 
-## 安裝教學
+```mermaid
+flowchart LR
+    A["將音檔放入 audio/<br/>執行 uv run transcribe.py"] -->|主流程控制器| B["transcribe.py<br/>依序排程執行"]
+    B -->|Step 1：語音辨識| C["src/transcribe_engine.py<br/>mlx-whisper 轉出 output/*.srt"]
+    C -->|Step 2：AI 字幕校正| D["src/sub_edit.py<br/>修錯字與標點並輸出<br/>final_output/*.srt 與 *.md"]
+    D -->|Step 3：重點筆記整理| E["src/sub_summary.py<br/>分段整理並續寫<br/>final_output/*_重點整理.md"]
+```
 
-1. 準備好上述環境，並確認 Python 已正確安裝 (`python --version`)。
-2. 安裝本專案所需的 Python 依賴套件：
-   
+---
+
+## 環境需求與安裝
+
+- **硬體／系統**：配備 Apple Silicon 晶片的 macOS（建議 16 GB RAM 以上）
+- **核心工具**：Python `>= 3.13`、[uv](https://docs.astral.sh/uv/)、`ffmpeg`、[Ollama](https://ollama.com/)
+
+1. **安裝專案依賴**
    ```bash
-   pip install -r requirements.txt
+   uv sync
+   ```
+2. **下載本地 Ollama 模型**（依需求調整，可對應 `.env` 設定）
+   ```bash
+   ollama pull qwen2.5:14b
+   ollama pull gemma3:12b-it-q4_K_M
+   ```
+3. **建立設定檔**
+   ```bash
+   cp .env.example .env
    ```
 
-## 目錄結構說明
+---
 
-此專案會依賴幾個特定的資料夾來處理檔案，若無則程式執行時會自動建立：
+## `.env` 可修改設定全覽（重點）
 
-- `audio/`：來源資料夾。請將你要處理的語音/影片檔 (`.aac`, `.mp3`, `.m4a`, `.mp4`, `.wav`) 放入這裡。
-  系統會自動將 `.aac`, `.mp3`, `.m4a` 格式轉為 16kHz 單聲道 `.wav` 檔進行高精度轉錄，轉錄完成後自動刪除暫存檔。
-- `output/`：初剪資料夾。`transcribe_engine.py` 產出的初步轉錄字幕 (`.srt`) 會存放在這。
-- `final_output/`：完稿資料夾。經過 AI 校正後的最終成品 (`.srt`, `.md` 格式短文) 會存放在這。
-- `models/`：當第一次執行轉錄時，會自動下載並儲存 `mlx-whisper` 使用的 Whisper 模型。
+專案所有常用模型、效能參數與資料夾路徑皆集中由 `src/config.py` 從根目錄的 `.env` 讀取（不需修改 Python 程式碼）。
 
-## 執行流程與使用方式
+> [!TIP]
+> - `.env` 支援整行 `#` 與**行內 `#` 註解**（例如 `EDIT_BATCH_SIZE=10 # 10句做一段校正`）。
+> - `.env` 已被 `.gitignore` 排除，不會被推送到 GitHub。
 
-本工具分為「轉錄」與「校正」兩大步驟。
+### 1. Ollama 模型與校正參數
 
-### 第一步：語音極速轉錄 (Whisper)
+| 變數名稱 | 範例／預設值 | 說明與調整建議 |
+| :--- | :--- | :--- |
+| `OLLAMA_HOST` | `http://localhost:11434` | 本地或區域網路 Ollama 服務位址。 |
+| `EDIT_MODEL` | `qwen2.5:14b` | **Step 2 字幕校正模型**。也可切換為 `gemma4:12b` 等模型；若為 `gemma4` / `qwen3` / `deepseek-r1` 等思考模型，程式會自動帶入 `think=False` 避免卡住無輸出。 |
+| `EDIT_BATCH_SIZE` | `12` | **Step 2 每次送進 AI 的字幕句數**。建議設為 `10`～`12`（約 150～250 字上下文）；過小容易缺乏語境，過大則較容易打亂 `[編號]` 行數。 |
+| `EDIT_NUM_CTX` | `4096` | **Step 2 的上下文窗口大小（KV Cache）**。建議與 `EDIT_BATCH_SIZE` 搭配使用 `4096`（單句搶救模式也會共用此值，避免 Ollama 反覆重建快取）。 |
+| `SUMMARY_MODEL` | `gemma3:12b-it-q4_K_M` | **Step 3 重點整理模型**。負責將校正後逐字稿分段整理成結構化筆記。 |
 
-將您的檔案放入 `audio/` 資料夾後，執行：
+### 2. 資料夾路徑設定（相對於專案根目錄）
+
+| 變數名稱 | 預設值 | 說明 |
+| :--- | :--- | :--- |
+| `AUDIO_DIR` | `audio` | 放置待轉錄音檔／影片（支援 `.aac`、`.mp3`、`.mp4`、`.m4a`、`.wav`）。 |
+| `OUTPUT_DIR` | `output` | Step 1 產出的原始 `.srt` 字幕檔存放位置。 |
+| `FINAL_OUTPUT_DIR` | `final_output` | Step 2 校正後的 `.srt` / `.md`，以及 Step 3 `*_重點整理.md` 的存放位置。 |
+
+### 3. Whisper 語音辨識模型設定
+
+| 變數名稱 | 預設值 | 說明與調整建議 |
+| :--- | :--- | :--- |
+| `WHISPER_REPO_ID` | `mlx-community/whisper-large-v3-mlx` | Hugging Face 上的 MLX Whisper 模型 ID。可切換為台灣繁體中文微調版（例如 `Kenji8000/Breeze-ASR-25-mlx`）。 |
+| `WHISPER_MODEL_DIR` | `/path/to/mlx-whisper-large-v3` | **Whisper 模型的本地儲存絕對路徑**。若已先用 `uv run hf download` 下載到本地，請將此路徑與 `WHISPER_REPO_ID` 同步對應，避免重覆下載或覆蓋。 |
+
+---
+
+## 使用方式與可用指令
+
+### 1. 一鍵執行全流程（`transcribe.py`）
 
 ```bash
-python transcribe_engine.py
+# 占星課程模式（預設：套用占星專有名詞庫與助教筆記格式）
+uv run transcribe.py
+
+# 一般內容模式（切換為通用學習筆記格式，不使用占星詞庫）
+uv run transcribe.py --normal
+
+# 只跑「語音轉錄 + AI 校正」，跳過 Step 3 重點整理
+uv run transcribe.py --skip-summy
+
+# 已有 output/*.srt，跳過 Step 1 語音轉錄，直接跑校正與重點整理
+uv run transcribe.py --skip-transcribe
 ```
 
-- 初次執行時，程式會自動花一些時間從 Hugging Face 下載 `mlx-community/whisper-large-v3-mlx` 模型。
-- 轉錄過程會自動過濾常見的 Whisper 產生的幻覺詞彙（如「訂閱」、「打賞」等）。
-- 完成後，請至 `output/` 資料夾檢視產出的 `.srt` 檔案。
-
-### 第二步：AI 智能校正與文章生成 (Ollama)
-
-轉錄完畢的檔案可能缺乏標點符號，或是有些許同音異字。我們透過本地的 Ollama AI 幫忙校正錯字並補上標點符號，同時會把它排版成適合閱讀的 Markdown 文章。
-
-執行以下腳本進行批次校正：
+### 2. 單獨執行特定步驟
 
 ```bash
-# 預設使用 qwen2.5:7b 進行校正
-# 已優化為使用 gemma3:12b 進行專業校正與排版
-python sub_edit-14b.py
+# 只跑 Step 1：語音轉字幕 (output/*.srt)
+uv run src/transcribe_engine.py
 
-### 第三步：專業助教重點整理 (sub_summy.py)
-如果您需要將幾萬字的逐字稿濃縮成精華課程筆記，可以使用此腳本：
-```bash
-python sub_summy.py
+# 只跑 Step 2：AI 字幕校正與逐字稿 (final_output/*.srt, *.md)
+uv run src/sub_edit.py
+
+# 只跑 Step 3：AI 重點整理 (final_output/*_重點整理.md，支援中斷續跑)
+uv run src/sub_summary.py
+uv run src/sub_summary.py --normal
 ```
 
-- **專業人設**：AI 以「占星課程助教」身分進行整理。
-- **美化排版**：自動使用 GitHub Alert (Tip, Note, Important) 語法標註核心知識。
-- **防遺漏邏輯**：強制要求輸出字數需達原始稿件的 30% 以上，確保細節不流失。
-  ```
-- `.md` 檔案頂部會自動加上 YAML 標籤記錄建立時間與占星相關的 Tags。
-- 校正過程中會保持原汁原味的口語表達，不會過度修改句子或替換詞彙。
-- 產出的完稿 `.md` 與 `.srt` 會儲存在 `final_output/` 資料夾中。
+> [!NOTE]
+> - 程式會自動略過目標資料夾中已存在輸出的檔案；若要使用新模型重新測試舊音檔，請先將 `output/` 或 `final_output/` 中對應的舊檔移走或刪除。
+> - 若手動下載 Whisper 模型到本地資料夾，可使用內建 CLI：
+>   `uv run hf download Kenji8000/Breeze-ASR-25-mlx --local-dir /path/to/Breeze-ASR-25-mlx`
 
-## 專有名詞自訂 (astrology_data.py)
+---
 
-如果您有特定常被辨識錯誤的專有名詞，或是想增加新的詞彙（例如特定的星座名、宮位、相位名稱），您可以直接打開 `astrology_data.py` 修改 `glossary` 陣列。
-這份名單會作為 Whisper 轉錄與 AI 校正時的重要參考依據。
+## 詞庫與 Prompt 客製化
 
-## 0310 增加重點筆記的功能
+- **`config/astrology_data.json`**：
+  - `whisper_initial_prompt`：Whisper 前導提示詞（須控制在 **224 tokens** 上限內，避免遭靜默截斷）。
+  - `astrology_terms`：後段 AI 校正與占星筆記整理參考的專有名詞清單。
+  - `common_corrections`：常見同音誤判的確定性替換對照表。
+  - `hallucination_keywords`：轉錄時自動過濾的靜音／幻覺關鍵字（如「訂閱」、「點讚」等）。
+- **`config/prompts/astrology.md` & `general.md`**：
+  - Step 3 筆記整理的 Markdown 模板，使用 `{glossary_str}`、`{time_range_str}`、`{chunk}` 佔位符，可視需求直接編輯排版。
 
-- 自動切段與合併：現在腳本在讀取內容時，會先以 2000 字為單位切割成數個小段落。
-- 強迫長度輸出：輸出的筆記字數不得少於收到的逐字稿內容字數的 30%，保證細節不會被省略。
+---
 
-## 新增 FFmpeg 音訊前置處理
+## 專案目錄結構
 
-- 若來源格式為 `.aac`、`.mp3` 或 `.m4a`，系統會自動在背景呼叫 FFmpeg 建立 `16kHz`, 單聲道 (`mono`) 的暫存 `.wav` 檔，這麼做可以大幅提升 Whisper 的辨識準確度。
-- 轉錄完畢後會將生成的暫存 wav 檔自動刪除，並且輸出時依然會保留原始好的字幕檔名稱。
-
-## 0312 深度優化升級 (Gemma 3)
-
-- **模型遷移**：全面升級至 Google 的 `gemma3:12b` 模型，針對長文本理解力與專業詞彙對齊。
-- **助教語氣**：AI 人設調整為「占星助教」，回應語氣溫暖、專業且條理分明。
-- **GitHub 風格筆記**：在 Markdown 中加入現代化標註元素，讓複習更有效率。
-- **程式邏輯加強**：修復了分段處理時的內存標記清空問題，確保長時長音檔也能一氣呵成產出筆記。
+```text
+Astrology-Transcribe-Mac/
+├── transcribe.py               # 主流程控制入口
+├── .env                        # 本地環境與模型設定（不進版控）
+├── .env.example                # 環境設定範本
+├── pyproject.toml              # uv 專案依賴設定
+├── src/
+│   ├── config.py               # 統一載入 .env、路徑與 JSON 詞庫
+│   ├── transcribe_engine.py    # Step 1：FFmpeg 前處理 + mlx-whisper 轉錄
+│   ├── sub_edit.py             # Step 2：Ollama 批次校正 + 局部單句搶救
+│   └── sub_summary.py          # Step 3：Ollama 分段摘要 + 疊加續跑
+├── config/
+│   ├── astrology_data.json     # Whisper 提示詞、名詞庫、錯字對照與幻覺過濾表
+│   └── prompts/
+│       ├── astrology.md        # 占星模式摘要模板
+│       └── general.md          # 一般模式摘要模板
+├── audio/                      # 來源音檔／影音檔
+├── output/                     # Step 1 原始 SRT 輸出
+├── final_output/               # Step 2、3 最終字幕、逐字稿與重點整理
+└── archive/                    # 舊版腳本備份
+```
