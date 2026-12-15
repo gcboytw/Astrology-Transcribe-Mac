@@ -16,7 +16,12 @@ def _load_env(env_path: Path) -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+        raw_val = value.strip()
+        if len(raw_val) >= 2 and raw_val[0] in ('"', "'") and raw_val[-1] == raw_val[0]:
+            clean_val = raw_val[1:-1]
+        else:
+            clean_val = raw_val.split("#", 1)[0].strip()
+        os.environ.setdefault(key.strip(), clean_val)
 
 
 _load_env(BASE_DIR / ".env")
@@ -25,6 +30,7 @@ _load_env(BASE_DIR / ".env")
 AUDIO_DIR = BASE_DIR / os.getenv("AUDIO_DIR", "audio")
 OUTPUT_DIR = BASE_DIR / os.getenv("OUTPUT_DIR", "output")
 FINAL_OUTPUT_DIR = BASE_DIR / os.getenv("FINAL_OUTPUT_DIR", "final_output")
+WHISPER_REPO_ID = os.getenv("WHISPER_REPO_ID", "mlx-community/whisper-large-v3-mlx")
 WHISPER_MODEL_DIR = Path(
     os.getenv(
         "WHISPER_MODEL_DIR",
@@ -35,6 +41,8 @@ WHISPER_MODEL_DIR = Path(
 # Ollama 設定
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
 EDIT_MODEL = os.getenv("EDIT_MODEL", "qwen2.5:14b")
+EDIT_BATCH_SIZE = int(os.getenv("EDIT_BATCH_SIZE", "12"))
+EDIT_NUM_CTX = int(os.getenv("EDIT_NUM_CTX", "4096"))
 SUMMARY_MODEL = os.getenv("SUMMARY_MODEL", "gemma3:12b-it-q4_K_M")
 
 # 占星詞庫與提示詞（從 config/astrology_data.json 讀取）

@@ -14,7 +14,9 @@ from tqdm import tqdm
 from src.config import (
     ASTROLOGY_TERMS,
     COMMON_CORRECTIONS,
+    EDIT_BATCH_SIZE,
     EDIT_MODEL,
+    EDIT_NUM_CTX,
     FINAL_OUTPUT_DIR,
     OLLAMA_HOST,
     OUTPUT_DIR,
@@ -44,6 +46,42 @@ def parse_srt(file_path):
             text = "\n".join(lines[2:])
             segments.append({"idx": idx, "time": time_range, "text": text})
     return segments
+
+
+def _think_param():
+    """針對支援深度思考的模型（如 gemma4 / qwen3）關閉 thinking，避免卡住無輸出。"""
+    model_lower = EDIT_MODEL.lower()
+    if any(name in model_lower for name in ("gemma4", "qwen3", "deepseek-r1")):
+        return False
+    return None
+
+
+def _parse_numbered_lines(corrected_text: str, expected_count: int) -> list[str | None] | None:
+    """依 [編號] 錨點解析批次輸出；允許部分對齊，只重跑漏掉的句子。"""
+    text = corrected_text.strip()
+    if text.startswith("```"):
+        text = "\n".join(text.split("\n")[1:])
+    if text.endswith("```"):
+        text = "\n".join(text.split("\n")[:-1])
+
+    raw_lines = [line.strip() for line in text.strip().split("\n") if line.strip()]
+    if not raw_lines:
+        return None
+
+    indexed: dict[int, str] = {}
+    for line in raw_lines:
+        match = re.match(r"^\[(\d+)\]\s*(.+)$", line)
+        if match:
+            idx = int(match.group(1))
+            if 1 <= idx <= expected_count and idx not in indexed:
+                indexed[idx] = match.group(2).strip()
+
+    if indexed:
+        return [indexed.get(i + 1) for i in range(expected_count)]
+
+    if len(raw_lines) == expected_count:
+        return raw_lines
+    return None
 
 
 def correct_text_batch(texts):
@@ -84,7 +122,8 @@ def correct_text_batch(texts):
         response = client.chat(
             model=EDIT_MODEL,
             messages=[{"role": "user", "content": prompt}],
-            options={"temperature": 0.1, "num_ctx": 2048},
+            think=_think_param(),
+            options={"temperature": 0.1, "num_ctx": EDIT_NUM_CTX},
             stream=True,
         )
 
@@ -95,18 +134,7 @@ def correct_text_batch(texts):
             print(word, end="", flush=True)
 
         print("\n")
-        corrected_text = corrected_text.strip()
-
-        if corrected_text.startswith("```"):
-            corrected_text = "\n".join(corrected_text.split("\n")[1:])
-        if corrected_text.endswith("```"):
-            corrected_text = "\n".join(corrected_text.split("\n")[:-1])
-
-        corrected_lines = [line.strip() for line in corrected_text.strip().split("\n") if line.strip()]
-
-        if len(corrected_lines) == len(texts):
-            return [re.sub(r"^\[\d+\]\s*", "", line) for line in corrected_lines]
-        return None
+        return _parse_numbered_lines(corrected_text, len(texts))
     except Exception as e:
         print(f"\n❌ 呼叫 Ollama 時發生錯誤: {e}")
         return None
@@ -135,7 +163,8 @@ def correct_single_text(text):
         response = client.chat(
             model=EDIT_MODEL,
             messages=[{"role": "user", "content": prompt}],
-            options={"temperature": 0.1, "num_ctx": 1024},
+            think=_think_param(),
+            options={"temperature": 0.1, "num_ctx": EDIT_NUM_CTX},
         )
         content = response["message"]["content"].strip()
 
@@ -162,7 +191,7 @@ def process_file(file_path):
     print(f"\n✍️ 準備校正: {filename} ...")
     segments = parse_srt(file_path)
 
-    batch_size = 5
+    batch_size = EDIT_BATCH_SIZE
     corrected_segments = []
 
     print("🤖 已經請 Ollama 喝杯咖啡，開始校正 (因為是在本地跑，這會花點時間，別擔心)...")
@@ -173,11 +202,15 @@ def process_file(file_path):
 
         corrected_lines = correct_text_batch(texts)
         if corrected_lines is None:
-            tqdm.write("⚠️ AI 好像有點激動打亂了行數，啟動單句精確安全校正模式...")
-            corrected_lines = []
-            for t_idx, text in enumerate(texts):
-                tqdm.write(f"   ➔ 正在搶救第 {t_idx + 1}/{len(texts)} 句... (這需要一點耐心)")
-                corrected_lines.append(correct_single_text(text))
+            tqdm.write("⚠️ AI 回覆格式異常，啟動單句精確安全校正模式...")
+            corrected_lines = [None] * len(texts)
+
+        missing_indices = [idx for idx, line in enumerate(corrected_lines) if not line]
+        if missing_indices:
+            tqdm.write(f"⚠️ 有 {len(missing_indices)}/{len(texts)} 句未對齊，只針對缺漏句啟動單句搶救...")
+            for pos, t_idx in enumerate(missing_indices, start=1):
+                tqdm.write(f"   ➔ 正在搶救第 {pos}/{len(missing_indices)} 句 (原第 {t_idx + 1} 句)...")
+                corrected_lines[t_idx] = correct_single_text(texts[t_idx])
 
         for s, c_text in zip(batch, corrected_lines):
             clean_text = c_text.strip() if c_text.strip() else s["text"]
