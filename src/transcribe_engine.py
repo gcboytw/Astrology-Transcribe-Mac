@@ -18,6 +18,7 @@ from src.config import (
     OUTPUT_DIR,
     WHISPER_INITIAL_PROMPT,
     WHISPER_MODEL_DIR,
+    WHISPER_REPO_ID,
     ensure_dirs,
 )
 
@@ -34,13 +35,12 @@ def format_timestamp(seconds: float) -> str:
 
 
 def download_model():
-    print("⏳ 正在檢查模型狀態...")
+    print(f"⏳ 正在檢查模型狀態 ({WHISPER_REPO_ID})...")
     WHISPER_MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    repo_id = "mlx-community/whisper-large-v3-mlx"
     try:
         print("📥 如果尚未下載，現在會從 Hugging Face 下載 (這可能需要一點時間，請確認網路暢通)...")
         snapshot_download(
-            repo_id=repo_id,
+            repo_id=WHISPER_REPO_ID,
             local_dir=str(WHISPER_MODEL_DIR),
             local_dir_use_symlinks=False,
         )
