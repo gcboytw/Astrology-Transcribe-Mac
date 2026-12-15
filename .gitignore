@@ -24,6 +24,7 @@ final_output/*
 # 完全排除
 xx/
 ai-chat/
+graphify-out/
 
 # 系統與工具
 .DS_Store
