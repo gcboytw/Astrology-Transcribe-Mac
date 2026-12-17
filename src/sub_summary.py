@@ -25,8 +25,8 @@ from src.config import (
 try:
     import opencc
 
-    # s2twp: 簡體轉繁體台灣習慣用語
-    converter = opencc.OpenCC("s2twp.json")
+    # s2tw: 簡體轉台灣正體字形（不進行詞彙替換，避免誤傷台灣口語）
+    converter = opencc.OpenCC("s2tw.json")
 except ImportError:
     converter = None
 

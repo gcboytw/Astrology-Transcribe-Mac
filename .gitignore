@@ -25,6 +25,7 @@ final_output/*
 xx/
 ai-chat/
 graphify-out/
+doc/
 
 # 系統與工具
 .DS_Store

@@ -53,6 +53,7 @@ WHISPER_INITIAL_PROMPT: str = _DATA.get("whisper_initial_prompt", "")
 ASTROLOGY_TERMS: list[str] = _DATA.get("astrology_terms", [])
 COMMON_CORRECTIONS: dict[str, str] = _DATA.get("common_corrections", {})
 HALLUCINATION_KEYWORDS: list[str] = _DATA.get("hallucination_keywords", [])
+PHONETIC_IGNORE_WORDS: list[str] = _DATA.get("phonetic_ignore_words", [])
 
 
 def ensure_dirs() -> None:

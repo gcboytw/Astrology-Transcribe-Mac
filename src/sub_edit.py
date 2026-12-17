@@ -22,12 +22,13 @@ from src.config import (
     OUTPUT_DIR,
     ensure_dirs,
 )
+from src.phonetic_matcher import find_phonetic_candidates, format_phonetic_hint
 
 try:
     import opencc
 
-    # s2twp: 簡體轉繁體台灣習慣用語
-    converter = opencc.OpenCC("s2twp.json")
+    # s2tw: 簡體轉台灣正體字形（不進行詞彙替換，避免誤傷台灣口語）
+    converter = opencc.OpenCC("s2tw.json")
 except ImportError:
     converter = None
 
@@ -99,6 +100,8 @@ def correct_text_batch(texts):
         corrections_rules = "3. 【同音異義修復】：請根據語境與常理，將明顯不通順的發音錯誤修正在字面上（例如把「殺野」改為「撒野」）。\n"
 
     numbered_texts = [f"[{i + 1}] {t}" for i, t in enumerate(texts)]
+    phonetic_hint = format_phonetic_hint(find_phonetic_candidates(texts))
+    phonetic_section = f"\n{phonetic_hint}\n" if phonetic_hint else ""
 
     prompt = f"""你是一個精通占星學的專業文字編輯，正在執行「嚴格的一對一字幕校正」任務。
 參考專有名詞庫：{glossary_str}。
@@ -110,7 +113,7 @@ def correct_text_batch(texts):
 4. 絕對不可合併或刪除句子！我給你 {len(texts)} 行，你必須精準地回覆我 {len(texts)} 行。
 5. 請維持我給你的「[編號]」格式。
 6. 只輸出結果，不要說「好的」或給予任何解釋。
-
+{phonetic_section}
 <待校正文本開始>
 {chr(10).join(numbered_texts)}
 <待校正文本結束>
@@ -150,10 +153,13 @@ def correct_single_text(text):
         for wrong, correct in COMMON_CORRECTIONS.items():
             corrections_rules += f"   - 「{wrong}」➔「{correct}」\n"
 
+    phonetic_hint = format_phonetic_hint(find_phonetic_candidates(text))
+    phonetic_section = f"\n{phonetic_hint}\n" if phonetic_hint else ""
+
     prompt = f"""你是一個專業的占星學文字編輯。請校正這一句話的錯別字與同音異字。
 請參考專有名詞庫：{glossary_str}。
 【極度重要：嚴禁過度校正與詞彙替換】：名詞庫僅供「錯字」參考。如果講者原本發音正確且語意通順（例如講「角度」，就維持「角度」），請絕對不要擅自將其替換或升級成名詞庫裡的專業術語（如「相位」）。保持講者原汁原味的口語表達！
-{corrections_rules.strip()}
+{corrections_rules.strip()}{phonetic_section}
 【極度重要】請務必在句意停頓處加上適當且豐富的標點符號（如逗號、句號、問號、驚嘆號等）。
 只修正錯字與標點，直接給出單純的結果，不可加上任何前言或後語、編號、或是「請參考...」這類的解釋。
 

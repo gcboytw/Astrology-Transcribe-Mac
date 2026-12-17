@@ -35,6 +35,11 @@ def format_timestamp(seconds: float) -> str:
 
 
 def download_model():
+    if (WHISPER_MODEL_DIR / "config.json").exists():
+        print(f"✅ 使用本地 Whisper 模型: {WHISPER_MODEL_DIR}\n")
+        return
+    if not WHISPER_REPO_ID:
+        raise FileNotFoundError(f"找不到本地模型 ({WHISPER_MODEL_DIR})，且未設定 WHISPER_REPO_ID 可供下載。")
     print(f"⏳ 正在檢查模型狀態 ({WHISPER_REPO_ID})...")
     WHISPER_MODEL_DIR.mkdir(parents=True, exist_ok=True)
     try:
