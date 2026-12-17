@@ -150,7 +150,7 @@ def main():
     for file_path in tqdm(audio_files, desc="轉錄總進度"):
         process_file(file_path)
 
-    print("\n🎉 全部處理完成！你可以用 sub_edit.py 來進行 AI 校正囉！")
+    print("\n🎉 全部處理完成！")
 
 
 if __name__ == "__main__":
