@@ -1,6 +1,6 @@
 ---
 name: astro-notes
-description: 執行占星與專業課程的「本地＋雲端語音字幕處理工作流程」。當使用者要求從 .srt 產出高品質逐字稿、執行錯字 Patch 並存入候補詞庫、或從逐字稿產出忠於老師原意的重點筆記與不確定清單時觸發。
+description: 執行占星與專業課程的「本地＋雲端語音字幕處理工作流程」。當使用者要求從 .srt 產出高品質逐字稿、執行錯字 Patch 並存入候補詞庫、從逐字稿產出忠於老師原意的重點筆記與不確定清單，或整理審核 config/typo_candidates.json 收編進 config/typo_map.json 時觸發。
 ---
 
 # 占星課程字幕 → 高品質逐字稿 → 重點筆記工作流程
@@ -97,3 +97,19 @@ uv run python src/srt_pipeline.py apply-dual "路徑/檔名_逐字稿.md" ".tmp_
 ```bash
 rm -f ".tmp_dual_<檔名>.txt"
 ```
+
+---
+
+## 詞庫維護：整理 `config/typo_candidates.json`
+
+當使用者說「整理 `typo_candidates.json`」或要求審核候補詞庫時，依以下步驟執行（**未經使用者確認前，絕不直接寫入正式 `config/typo_map.json`**）：
+
+1. 讀取 `config/typo_candidates.json` 與 `config/typo_map.json`，比對並排除已收錄的重複項目。
+2. 將候補項目依誤殺風險與語意穩定度整理、濃縮（剝除不必要的前後文長句）並分為三類列給使用者確認：
+   - **🟢 一、高信心無歧義（建議濃縮後直接收編）**：幾乎不會誤殺正常詞彙的專有名詞或固定錯字。
+   - **🟡 二、保留短錨點再收編**：單字有歧義，但保留 2～4 字短詞邊界後即安全（例如保留「第五工」不單收「工」）。
+   - **🔴 三、建議直接丟棄**：含日常高頻歧義詞（如單獨的「對象」、「公衛」）或僅限單一堂課的一次性語境。
+3. 待使用者確認同意收編的組別或項目後：
+   - 將核准項目寫入 `config/typo_map.json`（保持分類排版與合法 JSON）。
+   - 清空 `config/typo_candidates.json` 中的 `candidates` 陣列（保留 `_說明`）。
+   - 執行一次 JSON 解析驗證確認兩份檔案皆格式正確。
